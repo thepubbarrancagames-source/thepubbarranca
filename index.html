@@ -2352,62 +2352,62 @@ window.PUB_CLOUD={url:'https://zzdgcfdsxrahnmvtqwzs.supabase.co',key:'eyJhbGciOi
 </script>
 
 
-<script id="pub-profile-photos-v1">
-/* Fotos de perfil individuales: cada integrante puede cambiar únicamente la suya.
-   Requiere bucket público profile-photos y políticas RLS descritas en las instrucciones. */
+<script id="pub-profile-photos-v2">
+/* Foto de perfil: se guarda SOLO en este dispositivo (localStorage). No se envía a Supabase. */
 (()=>{
-  const C=window.PUB_CLOUD||{}, bucket='profile-photos';
   const $=id=>document.getElementById(id);
-  const client=()=>window.pubAuth&&window.pubAuth.client&&window.pubAuth.client();
-  const norm=s=>String(s||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim();
-  const avatarMap={};
-  const fallback='data:image/svg+xml;charset=UTF-8,'+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100"><rect width="100" height="100" rx="50" fill="#e8eef5"/><circle cx="50" cy="37" r="18" fill="#9aabba"/><path d="M15 94c3-23 17-34 35-34s32 11 35 34" fill="#9aabba"/></svg>');
-  function publicUrl(uid){if(!uid||!C.url)return '';return C.url.replace(/\/+$/,'')+'/storage/v1/object/public/'+bucket+'/'+encodeURIComponent(uid)+'/avatar';}
-  function paintLogin(){const name=$('loginUser')?.value,im=$('pubLoginAvatar'),label=$('pubLoginAvatarName');if(!im)return;const url=avatarMap[norm(name)];im.src=url||fallback;im.style.display='block';if(label)label.textContent=url?'Foto de '+name:'Aún no tiene foto';}
-  async function loadAvatars(){
-    if(!C.url||!C.key)return;
-    try{
-      const r=await fetch(C.url.replace(/\/+$/,'')+'/rest/v1/app_members?select=user_id,display_name,username,is_active',{headers:{apikey:C.key,Authorization:'Bearer '+C.key}});
-      if(!r.ok)return;const rows=await r.json();
-      rows.forEach(m=>{if(m.is_active===false||!m.user_id)return;const u=norm(m.username||m.display_name);avatarMap[u]=publicUrl(m.user_id)});
-      paintLogin();
-    }catch(e){console.warn('No se pudieron cargar las fotos de perfil:',e)}
+  const key=name=>'pubLocalPhoto:'+String(name||'').toLowerCase();
+  const read=name=>{try{return localStorage.getItem(key(name))||''}catch(e){return ''}};
+  const fallback='data:image/svg+xml;charset=UTF-8,'+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100"><rect width="100" height="100" fill="#e8eef5"/><circle cx="50" cy="39" r="18" fill="#9aabba"/><path d="M15 100c3-25 17-37 35-37s32 12 35 37" fill="#9aabba"/></svg>');
+
+  const style=document.createElement('style');
+  style.textContent='#pubLoginAvatarWrap{flex-direction:column!important;justify-content:center;gap:8px!important;margin:10px 0 14px!important}'
+   +'#pubLoginAvatar{width:104px!important;height:104px!important;display:block!important}'
+   +'.pub-profile{display:flex;flex-direction:column;align-items:center;gap:10px;margin:4px auto 26px;text-align:center}'
+   +'.pub-profile img{width:132px;height:132px;border-radius:50%;object-fit:cover;border:3px solid #9bc7e8;box-shadow:0 10px 28px rgba(0,0,0,.28)}'
+   +'.pub-profile b{font-size:20px}'
+   +'.pub-profile div{display:flex;gap:8px;flex-wrap:wrap;justify-content:center}';
+  document.head.appendChild(style);
+
+  const input=document.createElement('input');input.type='file';input.accept='image/*';input.hidden=true;document.body.appendChild(input);
+
+  function paintLogin(){
+    const name=$('loginUser')?.value,im=$('pubLoginAvatar'),label=$('pubLoginAvatarName');if(!im)return;
+    const photo=read(name);im.src=photo||fallback;if(label)label.textContent=photo?name:'Aún no tiene foto';
   }
-  async function uploadPhoto(file){
-    if(!file)return;
-    if(!file.type.startsWith('image/')){alert('Selecciona una imagen.');return}
-    if(file.size>5*1024*1024){alert('La foto debe pesar menos de 5 MB.');return}
-    const c=client();if(!c){alert('No está disponible la conexión con Supabase.');return}
-    const result=await c.auth.getSession(),session=result?.data?.session;
-    if(!session){alert('Para guardar tu foto en la nube, inicia sesión con tu cuenta de Supabase.');return}
-    const path=session.user.id+'/avatar';
-    const button=$('pubPhotoBtn');if(button){button.disabled=true;button.textContent='Subiendo foto…'}
-    try{
-      const {error}=await c.storage.from(bucket).upload(path,file,{upsert:true,contentType:file.type,cacheControl:'3600'});
-      if(error)throw error;
-      const {data}=c.storage.from(bucket).getPublicUrl(path);
-      const url=data.publicUrl+'?v='+Date.now();avatarMap[norm(user)]=url;
-      const old=$('pubCurrentAvatar');if(old){old.src=url;old.style.display='inline-block'}
-      paintLogin();if(button)button.textContent='Cambiar mi foto';
-      if(typeof toast==='function')toast('Tu foto de perfil se guardó correctamente.');
-    }catch(e){console.error(e);alert('No se pudo subir la foto. Revisa que el bucket y sus permisos estén configurados. '+(e.message||''));if(button)button.textContent='Agregar mi foto'}
-    finally{if(button)button.disabled=false}
+  function paintHome(){
+    const view=$('view');if(!view||!user||page!=='home')return;
+    view.querySelector('.pub-profile')?.remove();
+    const photo=read(user),card=document.createElement('section');card.className='pub-profile';
+    card.innerHTML='<img alt="Mi foto"><b></b><div><button type="button" class="btn alt" data-a="set"></button>'+(photo?'<button type="button" class="btn alt" data-a="del">Quitar</button>':'')+'</div>';
+    card.querySelector('img').src=photo||fallback;
+    card.querySelector('b').textContent=user;
+    card.querySelector('[data-a=set]').textContent=photo?'Cambiar foto':'Agregar mi foto';
+    card.querySelector('[data-a=set]').onclick=()=>input.click();
+    const del=card.querySelector('[data-a=del]');
+    if(del)del.onclick=()=>{try{localStorage.removeItem(key(user))}catch(e){}paintHome();paintLogin()};
+    view.prepend(card);
   }
-  function ensureControls(){
-    const actions=document.querySelector('.top-actions');if(!actions||$('pubPhotoBtn'))return;
-    const img=document.createElement('img');img.id='pubCurrentAvatar';img.alt='Mi foto';img.style.cssText='width:34px;height:34px;border-radius:50%;object-fit:cover;border:2px solid #9bc7e8;display:none';
-    const btn=document.createElement('button');btn.id='pubPhotoBtn';btn.type='button';btn.className='btn alt';btn.textContent='Agregar mi foto';btn.title='Subir o cambiar tu foto de perfil';
-    const input=document.createElement('input');input.id='pubPhotoInput';input.type='file';input.accept='image/*';input.hidden=true;
-    btn.addEventListener('click',()=>input.click());input.addEventListener('change',()=>{uploadPhoto(input.files?.[0]);input.value=''});
-    actions.insertBefore(img,actions.firstChild);actions.insertBefore(btn,actions.firstChild);actions.appendChild(input);
-    const url=avatarMap[norm(user)];if(url){img.src=url;img.style.display='inline-block';btn.textContent='Cambiar mi foto'}
-  }
-  const oldStart=window.startSession;
-  if(typeof oldStart==='function')window.startSession=function(...args){const v=oldStart.apply(this,args);ensureControls();return v};
+  /* Recorta al centro y reduce a 400x400 para que ocupe poco espacio. */
+  input.addEventListener('change',()=>{
+    const file=input.files?.[0],owner=user;input.value='';if(!file||!owner)return;
+    const url=URL.createObjectURL(file),img=new Image();
+    img.onload=()=>{
+      const side=Math.min(img.width,img.height),c=document.createElement('canvas');c.width=c.height=400;
+      c.getContext('2d').drawImage(img,(img.width-side)/2,(img.height-side)/2,side,side,0,0,400,400);
+      URL.revokeObjectURL(url);
+      try{localStorage.setItem(key(owner),c.toDataURL('image/jpeg',.85))}catch(e){alert('No hay espacio en este dispositivo para guardar la foto.');return}
+      paintHome();paintLogin();
+    };
+    img.onerror=()=>{URL.revokeObjectURL(url);alert('No se pudo leer esa imagen. Prueba con una foto JPG o PNG.')};
+    img.src=url;
+  });
+  const oldRender=window.render;
+  window.render=function(...args){const v=oldRender.apply(this,args);paintHome();return v};
   const oldLogout=window.logout;
-  if(typeof oldLogout==='function')window.logout=function(...args){const v=oldLogout.apply(this,args);$('pubPhotoBtn')?.remove();$('pubCurrentAvatar')?.remove();$('pubPhotoInput')?.remove();return v};
+  window.logout=function(...args){const v=oldLogout.apply(this,args);paintLogin();return v};
   $('loginUser')?.addEventListener('change',paintLogin);
-  loadAvatars();setTimeout(paintLogin,700);
+  paintLogin();paintHome();
 })();
 </script>
 
